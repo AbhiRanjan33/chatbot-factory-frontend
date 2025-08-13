@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Create Chatbot</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f9; }
+    h1 { color: #333; }
+    label { display: block; margin: 10px 0 5px; font-weight: bold; }
+    input, textarea, select, button { 
+      margin-bottom: 15px; 
+      width: 100%; 
+      max-width: 400px; 
+      padding: 8px; 
+      border: 1px solid #ccc; 
+      border-radius: 4px; 
+    }
+    button { 
+      background-color: #28a745; 
+      color: white; 
+      border: none; 
+      cursor: pointer; 
+    }
+    button:hover { background-color: #218838; }
+    #result { 
+      white-space: pre-wrap; 
+      word-wrap: break-word; 
+      background-color: #fff; 
+      padding: 15px; 
+      border: 1px solid #ddd; 
+      border-radius: 4px; 
+      max-width: 600px; 
+    }
+  </style>
+</head>
+<body>
+  <h1>Create Your Chatbot</h1>
+  <form id="chatbotForm">
+    <label for="name">Your Name:</label>
+    <input type="text" id="name" name="name" required>
+    
+    <label for="email">Email:</label>
+    <input type="email" id="email" name="email" required>
+    
+    <label for="password">Password:</label>
+    <input type="password" id="password" name="password" required>
+    
+    <label for="botName">Chatbot Name:</label>
+    <input type="text" id="botName" name="botName" required>
+    
+    <label for="prompt">Prompt:</label>
+    <textarea id="prompt" name="prompt" rows="4" required></textarea>
+    
+    <label for="mode">Response Mode:</label>
+    <select id="mode" name="mode">
+      <option value="">Default</option>
+      <option value="precision">Precision</option>
+      <option value="exploration">Exploration</option>
+    </select>
+    
+    <label for="file">Upload Context File (TXT or PDF):</label>
+    <input type="file" id="file" name="file" accept=".txt,.pdf" required>
+    
+    <button type="submit">Create Chatbot</button>
+  </form>
+  <h2>Result</h2>
+  <div id="result"></div>
+
+  <script>
+    const BASE_URL = 'https://my-chatbot-factory.onrender.com/api/v1';
+    const form = document.getElementById('chatbotForm');
+    const resultDiv = document.getElementById('result');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      resultDiv.textContent = 'Processing...';
+
+      try {
+        // Step 1: Signup
+        const email = `${document.getElementById('email').value.split('@')[0]}${Date.now()}@example.com`;
+        const signupResponse = await fetch(`${BASE_URL}/users/signup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('name').value,
+            email,
+            password: document.getElementById('password').value
+          })
+        });
+        const signupData = await signupResponse.json();
+        if (signupData.status !== 'success') throw new Error(signupData.message || 'Signup failed');
+        const token = signupData.token;
+
+        // Step 2: Create Chatbot
+        const createResponse = await fetch(`${BASE_URL}/chatbots`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            name: document.getElementById('botName').value,
+            prompt: document.getElementById('prompt').value
+          })
+        });
+        const createData = await createResponse.json();
+        if (createData.status !== 'success') throw new Error(createData.message || 'Chatbot creation failed');
+        const chatbotId = createData.data.chatbot._id;
+        const apiKey = createData.data.chatbot.apiKey;
+        const apiEndpoint = `${BASE_URL}/chatbots/chat/${apiKey}`;
+
+        // Step 3: Upload File
+        const formData = new FormData();
+        formData.append('file', document.getElementById('file').files[0]);
+        const uploadResponse = await fetch(`${BASE_URL}/chatbots/${chatbotId}/upload`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData
+        });
+        const uploadData = await uploadResponse.json();
+        if (uploadData.status !== 'success') throw new Error(uploadData.message || 'Upload failed');
+
+        // Step 4: Test Prompt with Selected Mode
+        const prompt = document.getElementById('prompt').value;
+        const mode = document.getElementById('mode').value;
+        const body = { message: prompt };
+        if (mode) body.mode = mode;
+        
+        const chatResponse = await fetch(apiEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const chatData = await chatResponse.json();
+        if (chatData.status !== 'success') throw new Error(chatData.message || 'Chat failed');
+        const response = chatData.data.response;
+
+        // Display Result
+        resultDiv.innerHTML = `
+          <strong>Chatbot created successfully!</strong><br>
+          API Key: ${apiKey}<br>
+          Chat Endpoint: <a href="${apiEndpoint}" target="_blank">${apiEndpoint}</a><br>
+          Initial Response: ${response}
+        `;
+      } catch (error) {
+        resultDiv.textContent = `Error: ${error.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
